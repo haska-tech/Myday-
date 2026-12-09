@@ -296,9 +296,9 @@ private fun TodayScreen(
         }
         item {
             val useLightPalette = MaterialTheme.colorScheme.background.luminance() > 0.5f
-            val topBackground = if (useLightPalette) Color(0xFFE5F0EB) else Color(0xFF254D43)
-            val topForeground = if (useLightPalette) Color(0xFF20483D) else Color.White
-            val topAccent = if (useLightPalette) Color(0xFF356B58) else Color(0xFFB6E0CF)
+            val topBackground = MyDayHomePalette.top3Background(useLightPalette)
+            val topForeground = MyDayHomePalette.top3Foreground(useLightPalette)
+            val topAccent = MyDayHomePalette.top3Accent(useLightPalette)
             Card(colors = CardDefaults.cardColors(containerColor = topBackground), shape = RoundedCornerShape(22.dp)) {
                 Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
