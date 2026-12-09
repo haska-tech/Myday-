@@ -138,6 +138,15 @@ private fun MyDayApp(
             while (true) { nowMillis = System.currentTimeMillis(); delay(1_000) }
         }
     }
+    val logoResource = when (settings.themeMode) {
+        ThemeMode.DARK -> R.drawable.myday_logo_dark
+        ThemeMode.LIGHT -> R.drawable.myday_logo
+        ThemeMode.SYSTEM -> if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
+            R.drawable.myday_logo_dark
+        } else {
+            R.drawable.myday_logo
+        }
+    }
     val labels = listOf("My Day", "Calendar", "Tasks", "Insights", "Settings")
     val icons = listOf(Icons.Default.Today, Icons.Default.CalendarMonth, Icons.Default.CheckCircle, Icons.Default.Insights, Icons.Default.Settings)
     val toggleTop: (TaskEntity, Boolean) -> Unit = { task, selected ->
@@ -150,7 +159,7 @@ private fun MyDayApp(
             TopAppBar(
                 title = {
                     Image(
-                        painter = painterResource(id = R.drawable.myday_logo),
+                        painter = painterResource(id = logoResource),
                         contentDescription = "MyDay",
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
