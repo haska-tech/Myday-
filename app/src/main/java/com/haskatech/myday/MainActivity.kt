@@ -323,15 +323,6 @@ private fun TodayScreen(
             }
         }
 
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp)) {
-                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("DAILY PROGRESS", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold); Text("$percent%", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) }
-                    LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth().height(8.dp), color = Lime, trackColor = MaterialTheme.colorScheme.surfaceVariant)
-                    Text("$completedToday of $committed committed tasks completed today", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                }
-            }
-        }
         item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SummaryCard("Completed", completedToday, Icons.Default.CheckCircle, Modifier.weight(1f)) { onOpenTasks("Completed") }
             SummaryCard("Due soon", dueSoon.size, Icons.Default.Schedule, Modifier.weight(1f)) { onOpenTasks("Due soon") }
@@ -369,6 +360,15 @@ private fun TodayScreen(
                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Text("FOCUS & TIME", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold); Text(if (tracking != null) "A tracking session is active" else "Make time for what matters", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold) }
                     Button(onClick = { context.startActivity(Intent(context, com.haskatech.myday.focus.PomodoroActivity::class.java)) }, colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = MaterialTheme.colorScheme.onSecondary)) { Text("Focus") }
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("DAILY PROGRESS", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold); Text("$percent%", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) }
+                    LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth().height(8.dp), color = Lime, trackColor = MaterialTheme.colorScheme.surfaceVariant)
+                    Text("$completedToday of $committed committed tasks completed today", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 }
             }
         }
@@ -759,6 +759,7 @@ private fun AddTaskDialog(
     val dateLabel = scheduledAt?.let { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)) }
         ?: "Not scheduled"
     val titleFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(initialTask?.id) { if (initialTask == null) titleFocusRequester.requestFocus() }
 
     Dialog(
         onDismissRequest = onDismiss,
