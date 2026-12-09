@@ -30,4 +30,14 @@ class MyDayDesignSystemTest {
         assertEquals(14, MyDayTypography.bodyMedium.fontSize.value.toInt())
         assertEquals(12, MyDayTypography.bodySmall.fontSize.value.toInt())
     }
+    @Test
+    fun topThreePaletteUsesReadableAdaptiveEmeraldSurfaces() {
+        assertEquals(Color(0xFFE5F0EB), MyDayHomePalette.top3Background(true))
+        assertEquals(Color(0xFF254D43), MyDayHomePalette.top3Background(false))
+        assertEquals(Color(0xFF20483D), MyDayHomePalette.top3Foreground(true))
+        assertEquals(Color.White, MyDayHomePalette.top3Foreground(false))
+        assertEquals(Color(0xFF356B58), MyDayHomePalette.top3Accent(true))
+        assertEquals(Color(0xFFB6E0CF), MyDayHomePalette.top3Accent(false))
+    }
+
 }
