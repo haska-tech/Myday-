@@ -6,7 +6,6 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.util.SizeF
 import android.view.View
@@ -113,7 +112,7 @@ class MyDayWidgetProvider : AppWidgetProvider() {
             }
             val visibleTasks = snapshot.visibleTasks()
             val empty = when (snapshot.emptyState) {
-                WidgetEmptyState.NONE_PLANNED -> "Nothing planned yet.\nTap + Add to begin."
+                WidgetEmptyState.NONE_PLANNED -> "Nothing planned yet.\nTap anywhere to open MyDay."
                 WidgetEmptyState.ALL_COMPLETED -> "All caught up!\nYou've completed your tasks."
                 WidgetEmptyState.HAS_TASKS -> ""
             }
@@ -121,12 +120,6 @@ class MyDayWidgetProvider : AppWidgetProvider() {
                 context, widgetId, Intent(context, MainActivity::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val refresh = PendingIntent.getBroadcast(
-                context, widgetId,
-                Intent(context, MyDayWidgetProvider::class.java).setAction(ACTION_REFRESH),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            val quickAdd = quickAddPendingIntent(context, widgetId)
             val viewsBySize = linkedMapOf<SizeF, RemoteViews>()
 
             specs.forEach { (size, layout, limit) ->
