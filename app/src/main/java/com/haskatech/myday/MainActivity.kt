@@ -36,6 +36,12 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Modifier
@@ -103,6 +109,7 @@ private fun MyDayApp(
     tasksViewModel: TasksViewModel = viewModel()
 ) {
     var tab by remember { mutableIntStateOf(0) }
+    var showSmartPlanFromCalendar by remember { mutableStateOf(false) }
     var tasksInitialFilter by remember { mutableStateOf("All") }
     var showAddDialog by remember { mutableStateOf(false) }
     var handledQuickAddRequest by remember { mutableIntStateOf(0) }
@@ -132,8 +139,8 @@ private fun MyDayApp(
             while (true) { nowMillis = System.currentTimeMillis(); delay(1_000) }
         }
     }
-    val labels = listOf("My Day", "Tasks", "Calendar", "Plan", "Insights", "Settings")
-    val icons = listOf(Icons.Default.Today, Icons.Default.CheckCircle, Icons.Default.CalendarMonth, Icons.Default.AutoAwesome, Icons.Default.Insights, Icons.Default.Settings)
+    val labels = listOf("My Day", "Calendar", "Tasks", "Insights", "Settings")
+    val icons = listOf(Icons.Default.Today, Icons.Default.CalendarMonth, Icons.Default.CheckCircle, Icons.Default.Insights, Icons.Default.Settings)
     val toggleTop: (TaskEntity, Boolean) -> Unit = { task, selected ->
         tasksViewModel.setTopPriority(task, selected) { showTopThreeLimit = true }
     }
@@ -161,7 +168,7 @@ private fun MyDayApp(
                 labels.forEachIndexed { index, label ->
                     NavigationBarItem(
                         selected = tab == index,
-                        onClick = { tab = index },
+                        onClick = { tab = index; if (index == 1) showSmartPlanFromCalendar = false },
                         icon = { Icon(icons[index], contentDescription = label, modifier = Modifier.size(21.dp)) },
                         label = { Text(label, fontSize = 10.sp, fontWeight = if (tab == index) FontWeight.Bold else FontWeight.Medium) },
                         colors = NavigationBarItemDefaults.colors(
@@ -191,8 +198,24 @@ private fun MyDayApp(
             0 -> TodayScreen(tasks, activeTracking, nowMillis,
                 { task, done -> tasksViewModel.setCompleted(task, done) }, toggleTop,
                 { tasksViewModel.startTracking(it) }, { tasksViewModel.pauseTracking(it) }, { tasksViewModel.stopTracking(it) },
-                onOpenTasks = { filter -> tasksInitialFilter = filter; tab = 1 }, onEditTask = { taskBeingEdited = it }, modifier = Modifier.padding(padding))
-            1 -> TasksScreen(tasks, activeTracking, nowMillis,
+                onOpenTasks = { filter -> tasksInitialFilter = filter; tab = 2 }, onEditTask = { taskBeingEdited = it }, modifier = Modifier.padding(padding))
+            1 -> if (showSmartPlanFromCalendar) {
+                SmartPlanScreen(
+                    tasks = tasks,
+                    nowMillis = nowMillis,
+                    onApprove = { taskId, start, duration -> tasksViewModel.approveSuggestedTime(taskId, start, duration) },
+                    onDurationCorrection = { taskId, minutes -> tasksViewModel.correctPlannedDuration(taskId, minutes) },
+                    onEditTask = { taskId ->
+                        val selectedTask = tasks.firstOrNull { it.id == taskId }
+                        if (selectedTask != null) taskBeingEdited = selectedTask
+                    },
+                    modifier = Modifier.padding(padding)
+                )
+            } else {
+                CalendarScreen(tasks, settings.weekStartDay, Modifier.padding(padding),
+                    onOpenPlan = { showSmartPlanFromCalendar = true })
+            }
+            2 -> TasksScreen(tasks, activeTracking, nowMillis,
                 { task, done -> tasksViewModel.setCompleted(task, done) }, toggleTop,
                 { tasksViewModel.deleteTask(it) }, { taskBeingEdited = it }, { tasksViewModel.startTracking(it) },
                 { tasksViewModel.pauseTracking(it) }, { tasksViewModel.stopTracking(it) }, Modifier.padding(padding), initialFilter = tasksInitialFilter,
@@ -200,26 +223,14 @@ private fun MyDayApp(
                 onCreateCategory = { name, color, icon -> tasksViewModel.createCategory(name, color, icon) },
                 onRenameCategory = { id, name, color, icon -> tasksViewModel.renameCategory(id, name, color, icon) },
                 onDeleteCategory = { id -> tasksViewModel.deleteCategory(id) })
-            2 -> CalendarScreen(tasks, settings.weekStartDay, Modifier.padding(padding))
-            3 -> SmartPlanScreen(
-                tasks = tasks,
-                nowMillis = nowMillis,
-                onApprove = { taskId, start, duration -> tasksViewModel.approveSuggestedTime(taskId, start, duration) },
-                onDurationCorrection = { taskId, minutes -> tasksViewModel.correctPlannedDuration(taskId, minutes) },
-                onEditTask = { taskId ->
-                    val selectedTask = tasks.firstOrNull { it.id == taskId }
-                    if (selectedTask != null) taskBeingEdited = selectedTask
-                },
-                modifier = Modifier.padding(padding)
-            )
-            4 -> InsightsScreen(tasks, activeTracking, timeTrackingEntries, nowMillis, Modifier.padding(padding))
+            3 -> InsightsScreen(tasks, activeTracking, timeTrackingEntries, nowMillis, Modifier.padding(padding))
             else -> SettingsScreen(
                 modifier = Modifier.padding(padding),
                 settings = settings,
                 onThemeChange = { value -> scope.launch { settingsRepository.setTheme(value) } },
                 onWeekStartChange = { value -> scope.launch { settingsRepository.setWeekStart(value) } },
                 onReminderChange = { value -> scope.launch { settingsRepository.setDefaultReminderMinutes(value) } },
-                onOpenInsights = { tab = 4 }
+                onOpenInsights = { tab = 3 }
             )
         }
     }
@@ -284,6 +295,35 @@ private fun TodayScreen(
             Text("A clear view of what matters next.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
         }
         item {
+            val useLightPalette = MaterialTheme.colorScheme.background.luminance() > 0.5f
+            val topBackground = if (useLightPalette) Color(0xFFE5F0EB) else Color(0xFF254D43)
+            val topForeground = if (useLightPalette) Color(0xFF20483D) else Color.White
+            val topAccent = if (useLightPalette) Color(0xFF356B58) else Color(0xFFB6E0CF)
+            Card(colors = CardDefaults.cardColors(containerColor = topBackground), shape = RoundedCornerShape(22.dp)) {
+                Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("TODAY'S TOP 3", color = topForeground, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("${topTasks.size}/3", color = topAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                    if (topTasks.isEmpty()) {
+                        Text("Choose up to three tasks that matter most.", color = topForeground, fontSize = 14.sp)
+                    } else {
+                        topTasks.take(3).forEachIndexed { index, task ->
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                Surface(shape = RoundedCornerShape(50), color = topAccent.copy(alpha = 0.22f)) {
+                                    Text("${index + 1}", color = topForeground, fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp), fontSize = 11.sp)
+                                }
+                                Text(task.title, color = topForeground, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
+                    Text("Manage priorities in Tasks.", color = topAccent, fontSize = 11.sp)
+                }
+            }
+        }
+
+        item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("DAILY PROGRESS", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold); Text("$percent%", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) }
@@ -294,21 +334,12 @@ private fun TodayScreen(
         }
         item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SummaryCard("Completed", completedToday, Icons.Default.CheckCircle, Modifier.weight(1f)) { onOpenTasks("Completed") }
-            SummaryCard("Pending", todayTasks.size, Icons.Default.PendingActions, Modifier.weight(1f)) { onOpenTasks("Active") }
+            SummaryCard("Due soon", dueSoon.size, Icons.Default.Schedule, Modifier.weight(1f)) { onOpenTasks("Due soon") }
         } }
         item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SummaryCard("Overdue", overdue.size, Icons.Default.Warning, Modifier.weight(1f)) { onOpenTasks("Overdue") }
-            SummaryCard("Due soon", dueSoon.size, Icons.Default.Schedule, Modifier.weight(1f)) { onOpenTasks("Due soon") }
+            SummaryCard("Pending", todayTasks.size, Icons.Default.PendingActions, Modifier.weight(1f)) { onOpenTasks("Active") }
         } }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.onSurface), shape = RoundedCornerShape(22.dp)) {
-                Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("TODAY'S TOP 3 · ${topTasks.size}/3", color = Lime, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                    if (topTasks.isEmpty()) Text("Choose up to three tasks that matter most.", color = MyDayColors.White, fontSize = 14.sp) else topTasks.forEach { Text("• ${it.title}", color = MyDayColors.White, fontSize = 14.sp) }
-                    Text("Manage priorities in Tasks.", color = MyDayColors.OnNavyMuted, fontSize = 11.sp)
-                }
-            }
-        }
         if (overdue.isNotEmpty() || dueSoon.isNotEmpty()) item {
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("DEADLINE ATTENTION", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 12.sp)
@@ -338,6 +369,15 @@ private fun TodayScreen(
                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Text("FOCUS & TIME", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold); Text(if (tracking != null) "A tracking session is active" else "Make time for what matters", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold) }
                     Button(onClick = { context.startActivity(Intent(context, com.haskatech.myday.focus.PomodoroActivity::class.java)) }, colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = MaterialTheme.colorScheme.onSecondary)) { Text("Focus") }
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("DAILY PROGRESS", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold); Text("$percent%", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) }
+                    LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth().height(8.dp), color = Lime, trackColor = MaterialTheme.colorScheme.surfaceVariant)
+                    Text("$completedToday of $committed committed tasks completed today", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 }
             }
         }
@@ -702,6 +742,12 @@ private fun AddTaskDialog(
     var reminderOffsetMinutes by remember(initialTask?.id, defaultReminderMinutes) {
         mutableIntStateOf(if (initialTask == null) defaultReminderMinutes.coerceAtLeast(0) else initialReminderOffset)
     }
+    var showMoreOptions by remember(initialTask?.id) {
+        mutableStateOf(initialTask?.let {
+            it.urgency != "Normal" || it.deadlineAtMillis != null || it.recurrenceRule != "None" || it.reminderAtMillis != null
+        } ?: false)
+    }
+    var categoryMenuExpanded by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val nowMillis = System.currentTimeMillis()
     val scheduledInFuture = scheduledAt == null || scheduledAt!! > nowMillis || scheduledAt == initialTask?.scheduledAtMillis
@@ -712,220 +758,227 @@ private fun AddTaskDialog(
     val canSave = title.isNotBlank() && scheduledInFuture && reminderInFuture && deadlineValid
     val dateLabel = scheduledAt?.let { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)) }
         ?: "Not scheduled"
+    val titleFocusRequester = remember { FocusRequester() }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(26.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 4.dp,
-        title = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(if (initialTask == null) "New task" else "Edit task", color = MaterialTheme.colorScheme.onSurface, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                Text(if (initialTask == null) "Capture it now. Organise it when you're ready." else "Update the details or move this task to a new time.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Normal)
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    OutlinedTextField(
-                        value = title,
-                        onValueChange = { title = it },
-                        label = { Text("What do you need to do?") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = MaterialTheme.colorScheme.onSurface, focusedLabelColor = MaterialTheme.colorScheme.onSurface, cursorColor = MaterialTheme.colorScheme.onSurface)
-                    )
-                    Surface(shape = RoundedCornerShape(13.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                    val voiceCaptureLauncher = rememberLauncherForActivityResult(
-                        ActivityResultContracts.StartActivityForResult()
-                    ) { result ->
-                        if (result.resultCode == Activity.RESULT_OK) {
-                            val spokenText = result.data
-                                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-                                ?.firstOrNull()
-                            if (!spokenText.isNullOrBlank()) {
-                                title = VoiceCaptureRules.appendRecognizedText(title, spokenText)
-                            }
-                        }
-                    }
-                    IconButton(
-                        onClick = {
-                            val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-UG")
-                                putExtra(RecognizerIntent.EXTRA_PROMPT, "Say the task you want to add")
-                            }
-                            try {
-                                voiceCaptureLauncher.launch(speechIntent)
-                            } catch (_: ActivityNotFoundException) {
-                                Toast.makeText(context, "Speech recognition is not available on this device.", Toast.LENGTH_LONG).show()
-                            } catch (_: SecurityException) {
-                                Toast.makeText(context, "Speech recognition permission was not granted.", Toast.LENGTH_LONG).show()
-                            }
-                        },
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(Icons.Default.Mic, contentDescription = "Add task by voice", tint = MaterialTheme.colorScheme.onSurface)
-                    }
-                    }
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.96f).padding(8.dp),
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 4.dp
+        ) {
+            Column(Modifier.fillMaxSize().imePadding()) {
+                Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 12.dp)) {
+                    Text(if (initialTask == null) "New task" else "Edit task",
+                        color = MaterialTheme.colorScheme.onSurface, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(if (initialTask == null) "Capture it now. Organise it when you're ready." else "Update the details or move this task to a new time.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 }
-                var categoryMenuExpanded by remember { mutableStateOf(false) }
-                Text("CATEGORY", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                Box {
-                    OutlinedButton(onClick = { categoryMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(categories.firstOrNull { it.id == categoryId }?.name ?: "Inbox · Uncategorized")
-                        Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-                    }
-                    DropdownMenu(expanded = categoryMenuExpanded, onDismissRequest = { categoryMenuExpanded = false }) {
-                        DropdownMenuItem(text = { Text("Inbox · Uncategorized") }, onClick = { categoryId = null; categoryMenuExpanded = false })
-                        categories.forEach { category -> DropdownMenuItem(text = { Text(category.name) }, onClick = { categoryId = category.id; categoryMenuExpanded = false }) }
-                    }
-                }
-                Text("PRIORITY", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("High", "Normal", "Low").forEach { option ->
-                        FilterChip(selected = priority == option, onClick = { priority = option }, label = { Text(option) })
-                    }
-                }
-                Text("URGENCY", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Low", "Normal", "High", "Critical").forEach { option ->
-                        FilterChip(selected = urgency == option, onClick = { urgency = option }, label = { Text(option, fontSize = 11.sp) })
-                    }
-                }
-                OutlinedButton(onClick = {
-                    val now = Calendar.getInstance()
-                    DatePickerDialog(context, { _, year, month, day ->
-                        val chosen = Calendar.getInstance().apply {
-                            set(Calendar.YEAR, year); set(Calendar.MONTH, month); set(Calendar.DAY_OF_MONTH, day)
-                        }
-                        TimePickerDialog(context, { _, hour, minute ->
-                            chosen.set(Calendar.HOUR_OF_DAY, hour)
-                            chosen.set(Calendar.MINUTE, minute)
-                            chosen.set(Calendar.SECOND, 0)
-                            chosen.set(Calendar.MILLISECOND, 0)
-                            deadlineAt = chosen.timeInMillis
-                        }, now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE), false).show()
-                    }, now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH)).apply {
-                        datePicker.minDate = System.currentTimeMillis()
-                    }.show()
-                }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Flag, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Deadline: ${deadlineAt?.let { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)) } ?: "Not set"}")
-                }
-                if (!deadlineValid) {
-                    Text("Deadline must be in the future and cannot be earlier than the scheduled start.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                }
-                OutlinedButton(onClick = {
-                    val now = Calendar.getInstance()
-                    DatePickerDialog(context, { _, year, month, day ->
-                        val chosen = Calendar.getInstance().apply {
-                            set(Calendar.YEAR, year); set(Calendar.MONTH, month); set(Calendar.DAY_OF_MONTH, day)
-                        }
-                        TimePickerDialog(context, { _, hour, minute ->
-                            chosen.set(Calendar.HOUR_OF_DAY, hour)
-                            chosen.set(Calendar.MINUTE, minute)
-                            chosen.set(Calendar.SECOND, 0)
-                            chosen.set(Calendar.MILLISECOND, 0)
-                            scheduledAt = chosen.timeInMillis
-                        }, now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE), false).show()
-                    }, now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH)).apply {
-                        datePicker.minDate = System.currentTimeMillis()
-                    }.show()
-                }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Schedule, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Schedule: $dateLabel")
-                }
-                if (!scheduledInFuture) {
-                    Text("Choose a future date and time.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                }
-                Text("ESTIMATED DURATION", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    listOf<Int?>(null, 15, 30, 45, 60, 90, 120).forEach { minutes ->
-                        FilterChip(
-                            selected = plannedDurationMinutes == minutes,
-                            onClick = { plannedDurationMinutes = minutes },
-                            label = { Text(if (minutes == null) "Estimate later" else "${minutes}m", fontSize = 10.sp) }
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(13.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        OutlinedTextField(
+                            value = title,
+                            onValueChange = { title = it },
+                            label = { Text("What do you need to do?") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f).focusRequester(titleFocusRequester),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = MaterialTheme.colorScheme.onSurface,
+                                focusedLabelColor = MaterialTheme.colorScheme.onSurface,
+                                cursorColor = MaterialTheme.colorScheme.onSurface
+                            )
                         )
-                    }
-                }
-                if (scheduledAt != null) {
-                    if (conflicts.isNotEmpty()) {
-                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), shape = RoundedCornerShape(12.dp)) {
-                            Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("Schedule conflict detected", color = MaterialTheme.colorScheme.onErrorContainer, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                conflicts.forEach { conflict ->
-                                    Text(
-                                        "Overlaps with ${conflict.title} · " +
-                                            DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(conflict.startMillis)) +
-                                            "–" + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(conflict.endMillis)),
-                                        color = MaterialTheme.colorScheme.onErrorContainer, fontSize = 11.sp
-                                    )
+                        val voiceCaptureLauncher = rememberLauncherForActivityResult(
+                            ActivityResultContracts.StartActivityForResult()
+                        ) { result ->
+                            if (result.resultCode == Activity.RESULT_OK) {
+                                val spokenText = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+                                if (!spokenText.isNullOrBlank()) title = VoiceCaptureRules.appendRecognizedText(title, spokenText)
+                            }
+                        }
+                        Surface(shape = RoundedCornerShape(13.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                            IconButton(onClick = {
+                                val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-UG")
+                                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Say the task you want to add")
                                 }
-                                Text("You can still save, but review the overlapping time blocks.", color = MaterialTheme.colorScheme.onErrorContainer, fontSize = 10.sp)
+                                try {
+                                    voiceCaptureLauncher.launch(speechIntent)
+                                } catch (_: ActivityNotFoundException) {
+                                    Toast.makeText(context, "Speech recognition is not available on this device.", Toast.LENGTH_LONG).show()
+                                } catch (_: SecurityException) {
+                                    Toast.makeText(context, "Speech recognition permission was not granted.", Toast.LENGTH_LONG).show()
+                                }
+                            }, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.Default.Mic, contentDescription = "Add task by voice", tint = MaterialTheme.colorScheme.onSurface)
                             }
                         }
                     }
-                    if (initialTask == null) {
-                        Text("REPEAT", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            listOf("None", "Daily", "Weekly", "Monthly").forEach { option ->
-                                FilterChip(selected = recurrenceRule == option, onClick = { recurrenceRule = option }, label = { Text(option, fontSize = 11.sp) })
+                    Text("WHEN", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    OutlinedButton(onClick = {
+                        val now = Calendar.getInstance()
+                        DatePickerDialog(context, { _, year, month, day ->
+                            val chosen = Calendar.getInstance().apply {
+                                set(Calendar.YEAR, year); set(Calendar.MONTH, month); set(Calendar.DAY_OF_MONTH, day)
+                            }
+                            TimePickerDialog(context, { _, hour, minute ->
+                                chosen.set(Calendar.HOUR_OF_DAY, hour); chosen.set(Calendar.MINUTE, minute)
+                                chosen.set(Calendar.SECOND, 0); chosen.set(Calendar.MILLISECOND, 0)
+                                scheduledAt = chosen.timeInMillis
+                            }, now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE), false).show()
+                        }, now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH)).apply {
+                            datePicker.minDate = System.currentTimeMillis()
+                        }.show()
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Schedule, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Schedule: $dateLabel")
+                    }
+                    if (!scheduledInFuture) Text("Choose a future date and time.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    Text("ESTIMATED DURATION", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        listOf<Int?>(null, 15, 30, 45, 60, 90, 120).forEach { minutes ->
+                            FilterChip(selected = plannedDurationMinutes == minutes, onClick = { plannedDurationMinutes = minutes },
+                                label = { Text(if (minutes == null) "Estimate later" else "${minutes}m", fontSize = 10.sp) })
+                        }
+                    }
+                    Text("CATEGORY", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Box {
+                        OutlinedButton(onClick = { categoryMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text(categories.firstOrNull { it.id == categoryId }?.name ?: "Inbox · Uncategorized")
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                        }
+                        DropdownMenu(expanded = categoryMenuExpanded, onDismissRequest = { categoryMenuExpanded = false }) {
+                            DropdownMenuItem(text = { Text("Inbox · Uncategorized") }, onClick = { categoryId = null; categoryMenuExpanded = false })
+                            categories.forEach { category -> DropdownMenuItem(text = { Text(category.name) }, onClick = { categoryId = category.id; categoryMenuExpanded = false }) }
+                        }
+                    }
+                    Text("PRIORITY", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("High", "Normal", "Low").forEach { option ->
+                            FilterChip(selected = priority == option, onClick = { priority = option }, label = { Text(option) })
+                        }
+                    }
+                    OutlinedButton(onClick = { showMoreOptions = !showMoreOptions }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(if (showMoreOptions) Icons.Default.ExpandLess else Icons.Default.Tune, contentDescription = null)
+                        Spacer(Modifier.width(7.dp))
+                        Text(if (showMoreOptions) "Hide advanced options" else "More options")
+                        Spacer(Modifier.weight(1f))
+                        Icon(if (showMoreOptions) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
+                    }
+                    if (showMoreOptions) {
+                        Text("URGENCY", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("Low", "Normal", "High", "Critical").forEach { option ->
+                                FilterChip(selected = urgency == option, onClick = { urgency = option }, label = { Text(option, fontSize = 11.sp) })
                             }
                         }
-                    } else if (initialTask.recurrenceRule != "None") {
-                        Text("Recurring task · ${initialTask.recurrenceRule}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                        Text("APPLY CHANGES TO", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            FilterChip(selected = !applyToSeries, onClick = { applyToSeries = false }, label = { Text("This occurrence", fontSize = 10.sp) })
-                            FilterChip(selected = applyToSeries, onClick = { applyToSeries = true }, label = { Text("This and future", fontSize = 10.sp) })
+                        OutlinedButton(onClick = {
+                            val now = Calendar.getInstance()
+                            DatePickerDialog(context, { _, year, month, day ->
+                                val chosen = Calendar.getInstance().apply {
+                                    set(Calendar.YEAR, year); set(Calendar.MONTH, month); set(Calendar.DAY_OF_MONTH, day)
+                                }
+                                TimePickerDialog(context, { _, hour, minute ->
+                                    chosen.set(Calendar.HOUR_OF_DAY, hour); chosen.set(Calendar.MINUTE, minute)
+                                    chosen.set(Calendar.SECOND, 0); chosen.set(Calendar.MILLISECOND, 0)
+                                    deadlineAt = chosen.timeInMillis
+                                }, now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE), false).show()
+                            }, now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH)).apply {
+                                datePicker.minDate = System.currentTimeMillis()
+                            }.show()
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.Flag, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Deadline: ${deadlineAt?.let { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)) } ?: "Not set"}")
                         }
-                        Text("Past occurrences stay unchanged.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = reminderEnabled, onCheckedChange = { reminderEnabled = it })
-                        Text("Enable reminder", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
-                    }
-                    if (reminderEnabled) {
-                        Text("REMIND ME", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            listOf(0, 5, 10, 15).forEach { minutes ->
-                                FilterChip(
-                                    selected = reminderOffsetMinutes == minutes,
-                                    enabled = minutes == 0 || (scheduledAt?.minus(minutes * 60_000L) ?: 0L) > nowMillis,
-                                    onClick = { reminderOffsetMinutes = minutes },
-                                    label = { Text(if (minutes == 0) "At time" else "$minutes min before", fontSize = 10.sp) }
-                                )
+                        if (!deadlineValid) Text("Deadline must be in the future and cannot be earlier than the scheduled start.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                        if (scheduledAt != null && conflicts.isNotEmpty()) {
+                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), shape = RoundedCornerShape(12.dp)) {
+                                Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("Schedule conflict detected", color = MaterialTheme.colorScheme.onErrorContainer, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    conflicts.forEach { conflict ->
+                                        Text("Overlaps with ${conflict.title} · " +
+                                            DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(conflict.startMillis)) + "–" +
+                                            DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(conflict.endMillis)),
+                                            color = MaterialTheme.colorScheme.onErrorContainer, fontSize = 11.sp)
+                                    }
+                                    Text("You can still save, but review the overlapping time blocks.", color = MaterialTheme.colorScheme.onErrorContainer, fontSize = 10.sp)
+                                }
                             }
                         }
-                        if (!reminderInFuture) {
-                            Text("This reminder would be in the past. Choose a shorter lead time.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                        if (scheduledAt != null) {
+                            if (initialTask == null) {
+                                Text("REPEAT", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    listOf("None", "Daily", "Weekly", "Monthly").forEach { option ->
+                                        FilterChip(selected = recurrenceRule == option, onClick = { recurrenceRule = option }, label = { Text(option, fontSize = 11.sp) })
+                                    }
+                                }
+                            } else if (initialTask.recurrenceRule != "None") {
+                                Text("Recurring task · ${initialTask.recurrenceRule}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                                Text("APPLY CHANGES TO", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    FilterChip(selected = !applyToSeries, onClick = { applyToSeries = false }, label = { Text("This occurrence", fontSize = 10.sp) })
+                                    FilterChip(selected = applyToSeries, onClick = { applyToSeries = true }, label = { Text("This and future", fontSize = 10.sp) })
+                                }
+                                Text("Past occurrences stay unchanged.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = reminderEnabled, onCheckedChange = { reminderEnabled = it })
+                                Text("Enable reminder", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                            }
+                            if (reminderEnabled) {
+                                Text("REMIND ME", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    listOf(0, 5, 10, 15).forEach { minutes ->
+                                        FilterChip(selected = reminderOffsetMinutes == minutes,
+                                            enabled = minutes == 0 || (scheduledAt?.minus(minutes * 60_000L) ?: 0L) > nowMillis,
+                                            onClick = { reminderOffsetMinutes = minutes },
+                                            label = { Text(if (minutes == 0) "At time" else "${minutes} min before", fontSize = 10.sp) })
+                                    }
+                                }
+                                if (!reminderInFuture) Text("This reminder would be in the past. Choose a shorter lead time.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                            }
+                        }
+                        if (initialTask?.recurrenceRule == null || initialTask.recurrenceRule == "None") {
+                            TextButton(onClick = { scheduledAt = null; recurrenceRule = "None"; reminderOffsetMinutes = 0 }) { Text("Clear schedule") }
                         }
                     }
-                    if (initialTask?.recurrenceRule == null || initialTask.recurrenceRule == "None") {
-                        TextButton(onClick = { scheduledAt = null; recurrenceRule = "None"; reminderOffsetMinutes = 0 }) { Text("Clear schedule") }
+                    Spacer(Modifier.height(6.dp))
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) {
+                        Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Button(onClick = {
+                        val reminder = if (reminderEnabled) scheduledAt?.minus(reminderOffsetMinutes * 60_000L) else null
+                        onAdd(title, priority, scheduledAt, reminder, deadlineAt, recurrenceRule, plannedDurationMinutes, applyToSeries, urgency, categoryId)
+                    }, enabled = canSave, modifier = Modifier.weight(1.4f), shape = RoundedCornerShape(13.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = MaterialTheme.colorScheme.onSecondary)) {
+                        Text(if (initialTask == null) "Save task" else "Save changes", fontWeight = FontWeight.Bold)
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(onClick = {
-                val reminder = if (reminderEnabled) scheduledAt?.minus(reminderOffsetMinutes * 60_000L) else null
-                onAdd(title, priority, scheduledAt, reminder, deadlineAt, recurrenceRule, plannedDurationMinutes, applyToSeries, urgency, categoryId)
-            }, enabled = canSave, shape = RoundedCornerShape(13.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = MaterialTheme.colorScheme.onSecondary)) {
-                Text(if (initialTask == null) "Save task" else "Save changes", fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = { OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(13.dp)) { Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant) } }
-    )
+        }
+    }
 }
 
 @Composable
-private fun CalendarScreen(tasks: List<TaskEntity>, weekStartDay: WeekStartDay, modifier: Modifier = Modifier) {
+private fun CalendarScreen(tasks: List<TaskEntity>, weekStartDay: WeekStartDay, modifier: Modifier = Modifier, onOpenPlan: () -> Unit = {}) {
     val zone = PlannerTime.zoneId()
     var selectedDate by remember { mutableStateOf(java.time.LocalDate.now(zone)) }
     var view by remember { mutableStateOf("Week") }
@@ -952,7 +1005,12 @@ private fun CalendarScreen(tasks: List<TaskEntity>, weekStartDay: WeekStartDay, 
         Text("YOUR SCHEDULE", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
         Text("Calendar", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineLarge)
         Text("Make space for what matters.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
-        Spacer(Modifier.height(12.dp))
+        TextButton(onClick = onOpenPlan, modifier = Modifier.padding(top = 2.dp)) {
+            Icon(Icons.Default.AutoAwesome, contentDescription = null)
+            Spacer(Modifier.width(6.dp))
+            Text("Open Smart Plan")
+        }
+        Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("Day", "Week", "Month").forEach { option ->
                 FilterChip(selected = view == option, onClick = { view = option }, label = { Text(option) })
