@@ -22,6 +22,7 @@ import java.text.SimpleDateFormat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -35,6 +36,8 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -140,21 +143,15 @@ private fun MyDayApp(
         topBar = {
             TopAppBar(
                 title = {
-                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text("MyDay", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge)
-                        Text("PLAN WITH PURPOSE", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                    }
-                },
-                navigationIcon = {
-                    Surface(
-                        modifier = Modifier.padding(start = 16.dp, end = 10.dp).size(36.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        color = Lime
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = "MyDay", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
-                        }
-                    }
+                    Image(
+                        painter = painterResource(id = R.drawable.myday_logo),
+                        contentDescription = "MyDay",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .padding(start = 8.dp)
+                            .width(136.dp)
+                            .height(82.dp)
+                    )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
