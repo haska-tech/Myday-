@@ -69,29 +69,6 @@ class MyDayWidgetProvider : AppWidgetProvider() {
             context.sendBroadcast(Intent(context, MyDayWidgetProvider::class.java).setAction(ACTION_REFRESH))
         }
 
-        private fun completionPendingIntent(context: Context, taskId: Long): PendingIntent {
-            val intent = Intent(context, WidgetTaskActionReceiver::class.java).apply {
-                action = WidgetTaskActionReceiver.ACTION_COMPLETE_TASK
-                data = Uri.parse(WidgetTaskCompletionRules.pendingIntentUri(taskId))
-                putExtra(WidgetTaskActionReceiver.EXTRA_TASK_ID, taskId)
-            }
-            return PendingIntent.getBroadcast(
-                context, taskId.hashCode(), intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-        }
-
-        private fun quickAddPendingIntent(context: Context, widgetId: Int): PendingIntent {
-            val intent = Intent(context, MainActivity::class.java).apply {
-                putExtra(MainActivity.EXTRA_OPEN_QUICK_ADD, true)
-                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            }
-            return PendingIntent.getActivity(
-                context, 10_000 + widgetId, intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-        }
-
         private fun render(context: Context, manager: AppWidgetManager, widgetId: Int, snapshot: WidgetTaskSnapshot) {
             val options = manager.getAppWidgetOptions(widgetId)
             val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110).coerceAtLeast(110)
@@ -162,10 +139,15 @@ class MyDayWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.widget_progress_label, snapshot.progressLabel)
                 views.setProgressBar(R.id.widget_progress_bar, 100, snapshot.progressPercent, false)
                 views.setViewVisibility(R.id.widget_progress_bar, if (snapshot.totalTodayCount == 0) View.GONE else View.VISIBLE)
-                views.setOnClickPendingIntent(R.id.widget_title, open)
-                views.setOnClickPendingIntent(R.id.widget_footer, open)
-                views.setOnClickPendingIntent(R.id.widget_refresh, refresh)
-                views.setOnClickPendingIntent(R.id.widget_add, quickAdd)
+                // Every tap is a launch-only action; no widget control changes task state.
+                views.setOnClickPendingIntent(R.id.widget_root, open)
+                listOf(
+                    R.id.widget_title, R.id.widget_date, R.id.widget_priorities,
+                    R.id.widget_progress_label, R.id.widget_progress_bar,
+                    R.id.widget_tasks, R.id.widget_task_list, R.id.widget_footer
+                ).forEach { views.setOnClickPendingIntent(it, open) }
+                views.setViewVisibility(R.id.widget_refresh, View.GONE)
+                views.setViewVisibility(R.id.widget_add, View.GONE)
                 views.removeAllViews(R.id.widget_task_list)
                 val rows = visibleTasks.take(limit)
                 views.setTextViewText(R.id.widget_tasks, empty)
@@ -179,11 +161,10 @@ class MyDayWidgetProvider : AppWidgetProvider() {
                         append(task.title)
                     }
                     row.setTextViewText(R.id.widget_task_row, label)
-                    row.setContentDescription(R.id.widget_task_row, "Mark ${task.title} completed")
-                    row.setOnClickPendingIntent(R.id.widget_task_row, completionPendingIntent(context, task.id))
+                    row.setContentDescription(R.id.widget_task_row, "Open MyDay")
+                    row.setOnClickPendingIntent(R.id.widget_task_row, open)
                     views.addView(R.id.widget_task_list, row)
                 }
-                views.setOnClickPendingIntent(R.id.widget_tasks, open)
                 viewsBySize[size] = views
             }
 
