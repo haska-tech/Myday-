@@ -137,7 +137,7 @@ class MyDayWidgetProvider : AppWidgetProvider() {
                 listOf(
                     R.id.widget_title, R.id.widget_date, R.id.widget_priorities,
                     R.id.widget_progress_label, R.id.widget_progress_bar,
-                    R.id.widget_tasks, R.id.widget_task_list, R.id.widget_footer
+                    R.id.widget_tasks, R.id.widget_footer
                 ).forEach { views.setOnClickPendingIntent(it, open) }
                 views.setViewVisibility(R.id.widget_refresh, View.GONE)
                 views.setViewVisibility(R.id.widget_add, View.GONE)
