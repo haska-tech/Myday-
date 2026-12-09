@@ -20,7 +20,6 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
-        <receiver android:name=".widget.WidgetTaskActionReceiver" android:enabled="true" android:exported="false" />
         <receiver android:name=".widget.MyDayWidgetProvider" android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
