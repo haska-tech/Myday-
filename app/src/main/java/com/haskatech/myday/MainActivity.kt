@@ -1027,45 +1027,62 @@ private fun CalendarScreen(tasks: List<TaskEntity>, weekStartDay: WeekStartDay, 
             Text("Selected day · ${selectedDate.format(dateFormatter)}", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
         }
         if (view == "Week") {
-            val tasksByDate = visibleDates.associateWith { tasksFor(it) }
-            WeeklyTimetable(
-                dates = visibleDates,
-                tasksByDate = tasksByDate,
-                selectedDate = selectedDate,
-                onSelectDate = { selectedDate = it },
-                zone = zone
-            )
+            Text("SELECT A DAY", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                visibleDates.forEach { date ->
+                    val count = tasksFor(date).size
+                    val isSelected = date == selectedDate
+                    Surface(
+                        onClick = { selectedDate = date },
+                        modifier = Modifier.weight(1f).height(68.dp),
+                        color = when {
+                            isSelected -> Lime
+                            date == java.time.LocalDate.now(zone) -> MyDayColors.SoftLime
+                            else -> MaterialTheme.colorScheme.surface
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        border = if (isSelected) null else androidx.compose.foundation.BorderStroke(1.dp, MyDayColors.Divider)
+                    ) {
+                        Column(Modifier.fillMaxSize().padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                            Text(date.format(java.time.format.DateTimeFormatter.ofPattern("EEE", Locale.getDefault())), color = MaterialTheme.colorScheme.onSurface, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Text(date.dayOfMonth.toString(), color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(if (count == 1) "1 task" else "$count tasks", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 8.sp)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text("TASKS FOR ${selectedDate.format(java.time.format.DateTimeFormatter.ofPattern("EEEE", Locale.getDefault())).uppercase(Locale.getDefault())}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+        }
+        val datesToShow = if (view == "Week" || view == "Month") listOf(selectedDate) else visibleDates
+        val entries = datesToShow.flatMap { date -> tasksFor(date).map { date to it } }
+        if (entries.isEmpty()) {
+            EmptyState(Icons.Default.CalendarToday, "Nothing scheduled", if (view == "Week") "No tasks are scheduled for this day. Choose another day above or add a task." else "Your calendar is open. Add a task with a date and time to see it here.")
         } else {
-            val datesToShow = if (view == "Month") listOf(selectedDate) else visibleDates
-            val entries = datesToShow.flatMap { date -> tasksFor(date).map { date to it } }
-            if (entries.isEmpty()) {
-                EmptyState(Icons.Default.CalendarToday, "Nothing scheduled", "Your calendar is open. Add a task with a date and time to see it here.")
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    entries.forEach { (date, task) ->
-                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            shape = RoundedCornerShape(17.dp), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
-                            Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.width(76.dp)) {
-                                    Text(date.format(java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM")),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                                    Text(DateFormat.getTimeInstance(DateFormat.SHORT, Locale.getDefault()).apply {
-                                        timeZone = java.util.TimeZone.getTimeZone(zone)
-                                    }.format(Date(task.scheduledAtMillis!!)),
-                                        color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                }
-                                Column(Modifier.weight(1f)) {
-                                    Text(task.title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold,
-                                        textDecoration = if (task.isCompleted) TextDecoration.LineThrough else null)
-                                    val details = listOfNotNull(
-                                        if (task.reminderAtMillis != null) "Reminder" else null,
-                                        if (task.recurrenceRule != "None") "Repeats ${task.recurrenceRule.lowercase()}" else null,
-                                        if (task.isCompleted) "Completed" else null
-                                    )
-                                    if (details.isNotEmpty()) Text(details.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                                }
-                                if (task.priority == "High") Text("HIGH", color = MaterialTheme.colorScheme.onSurface, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                entries.forEach { (date, task) ->
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        shape = RoundedCornerShape(17.dp), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+                        Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.width(76.dp)) {
+                                Text(date.format(java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM")),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                                Text(DateFormat.getTimeInstance(DateFormat.SHORT, Locale.getDefault()).apply {
+                                    timeZone = java.util.TimeZone.getTimeZone(zone)
+                                }.format(Date(task.scheduledAtMillis!!)),
+                                    color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             }
+                            Column(Modifier.weight(1f)) {
+                                Text(task.title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold,
+                                    textDecoration = if (task.isCompleted) TextDecoration.LineThrough else null)
+                                val details = listOfNotNull(
+                                    if (task.reminderAtMillis != null) "Reminder" else null,
+                                    if (task.recurrenceRule != "None") "Repeats ${task.recurrenceRule.lowercase()}" else null,
+                                    if (task.isCompleted) "Completed" else null
+                                )
+                                if (details.isNotEmpty()) Text(details.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                            }
+                            if (task.priority == "High") Text("HIGH", color = MaterialTheme.colorScheme.onSurface, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
