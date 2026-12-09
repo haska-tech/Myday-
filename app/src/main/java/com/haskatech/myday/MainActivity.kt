@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -331,6 +330,15 @@ private fun TodayScreen(
             SummaryCard("Overdue", overdue.size, Icons.Default.Warning, Modifier.weight(1f)) { onOpenTasks("Overdue") }
             SummaryCard("Pending", todayTasks.size, Icons.Default.PendingActions, Modifier.weight(1f)) { onOpenTasks("Active") }
         } }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("DAILY PROGRESS", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold); Text("$percent%", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) }
+                    LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth().height(8.dp), color = Lime, trackColor = MaterialTheme.colorScheme.surfaceVariant)
+                    Text("$completedToday of $committed committed tasks completed today", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                }
+            }
+        }
         if (overdue.isNotEmpty() || dueSoon.isNotEmpty()) item {
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("DEADLINE ATTENTION", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 12.sp)
@@ -363,24 +371,8 @@ private fun TodayScreen(
                 }
             }
         }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp)) {
-                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("DAILY PROGRESS", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold); Text("$percent%", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) }
-                    LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth().height(8.dp), color = Lime, trackColor = MaterialTheme.colorScheme.surfaceVariant)
-                    Text("$completedToday of $committed committed tasks completed today", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                }
-            }
-        }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp)) {
-                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("DAILY PROGRESS", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold); Text("$percent%", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) }
-                    LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth().height(8.dp), color = Lime, trackColor = MaterialTheme.colorScheme.surfaceVariant)
-                    Text("$completedToday of $committed committed tasks completed today", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                }
-            }
-        }
+
+
         item { Spacer(Modifier.height(75.dp)) }
     }
 }
@@ -951,7 +943,7 @@ private fun AddTaskDialog(
                                 if (!reminderInFuture) Text("This reminder would be in the past. Choose a shorter lead time.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                             }
                         }
-                        if (initialTask?.recurrenceRule == null || initialTask.recurrenceRule == "None") {
+                        if (scheduledAt != null && (initialTask?.recurrenceRule == null || initialTask.recurrenceRule == "None")) {
                             TextButton(onClick = { scheduledAt = null; recurrenceRule = "None"; reminderOffsetMinutes = 0 }) { Text("Clear schedule") }
                         }
                     }
